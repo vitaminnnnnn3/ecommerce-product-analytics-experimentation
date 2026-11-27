@@ -1,0 +1,35 @@
+.env
+.streamlit/secrets.toml
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+# Python virtual environments
+.venv/
+.venv_local/
+venv/
+
+# Local secrets
+.env.*
+!.env.example
+
+# Local backup files
+.gitignore.backup
+
+# Local README backup
+README.local.backup.md
+
+# Private keys and certificates
+*.pem
+*.key
+
+# Large reproducible ML datasets and outputs
+data/processed/ml_user_features.csv
+data/processed/ml_user_features_cutoff.csv
+outputs/purchase_propensity_scored_users.csv
+
+# Jupyter temporary files
+.ipynb_checkpoints/
+
+# Raw experiment dataset - pending redistribution license verification
+/data/raw/mine_that_data_email.csv

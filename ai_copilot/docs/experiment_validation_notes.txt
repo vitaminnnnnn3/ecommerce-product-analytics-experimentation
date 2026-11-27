@@ -1,0 +1,101 @@
+电商实验分析与 AI Analytics Copilot：阅读笔记与第一项改进
+日期：2026-10-24
+项目：D:\AIProjects\ecommerce-product-analytics-experimentation-main
+
+一、接续位置与实际访问情况
+已实际读取本地 app.py（原文件 255 行）、experiment_agent.py（原文件 70 行）、llm_client.py、实验提示词、四份实验 CSV，并检查 notebook 中生成这些结果的代码。
+使用现有 .venv_local 的 Python 3.11.3 完成验证，没有重建环境或切换分支。
+
+二、app.py 剩余部分如何理解（以下行号对应修改前）
+200—205：延续 Metric & Methodology Q&A 分支，用 expander 展示检索来源。
+chunk['source'] 是来源标识；score 格式 :.3f 表示保留三位小数，它是检索相似度分数，不是答案正确率；text[:700] 只展示前 700 个字符。
+210—234：进入 Ask Your Metrics，定义示例问题，用 selectbox 选择，再把所选文本作为 text_area 的初始值。用户可以编辑问题。
+236—238：只有点击按钮才运行问答；strip() 去掉首尾空白，再检查是否为空，防止发送空问题。
+240—242：Demo Mode 读取 metric_question_demo.md，展示保存好的答案，不查询数据、不调用 LLM。
+244—248：非 Demo 路径显示 spinner，并调用 answer_metric_question。返回四项：回答、结果表、来源、识别出的意图。
+250—255：显示答案，再在 expander 内展示意图、来源和结果表。use_container_width=True 使表格使用容器宽度。
+escape_markdown_dollars 把 $ 转义，避免金额被 Markdown 当成数学公式。
+至此 app.py 结束。它主要负责交互和模块分流；真正的数据处理和提示词组装在 src 模块内。
+
+三、experiment_agent.py 原实现的数据链路
+1. BASE_DIR = Path(__file__).resolve().parents[2]
+__file__ 是当前 Python 文件；resolve() 得到解析后的绝对路径；parents[0] 是 src，parents[1] 是 ai_copilot，parents[2] 是项目根目录。这使路径不依赖启动命令时所在的目录。
+2. safe_read_csv 原本只检查文件存在，不存在返回 None；存在则用 pandas 读取。
+3. build_experiment_context 读取项目 outputs 下四个文件：
+   experiment_group_summary.csv：各活动组的用户、购买人数、收入和转化率。
+   experiment_lift_results.csv：相对 No E-Mail 的转化提升、z 检验 p 值、用户平均收入提升等。
+   experiment_revenue_bootstrap_ci.csv：用户平均收入差的 bootstrap 均值与区间上下界。
+   experiment_segment_lift.csv：客户细分维度的处理组对照比较。
+4. 原代码对细分表按 revenue_per_user_lift 降序排序，截取前 20 行；其他表也最多展示 20 行。现有前三张表各 3 行，细分表 30 行。
+5. dataframe_preview 原本调用 to_markdown。当前虚拟环境没有安装它需要的可选依赖 tabulate；Demo 路径不会触发这个问题。
+6. answer_experiment_question 读取实验 system prompt，把问题和实验上下文拼成 user prompt，交给 call_llm。
+7. temperature=0.2 表示较低的采样温度，但不能保证事实正确；max_output_tokens=1000 限制生成长度。user_api_key 继续向下传递，不写入实验数据或提示词。
+
+四、统计计算和 LLM 的边界
+统计生产者是 notebooks/03_experimentation_mine_that_data.ipynb。
+compare_groups 使用 buyers / users 计算转化率，使用 proportions_ztest 计算 z 值和 p 值。
+absolute_conversion_lift = treatment_conversion_rate - control_conversion_rate。
+relative_conversion_lift = treatment_conversion_rate / control_conversion_rate - 1。
+revenue_per_user_lift = treatment_revenue_per_user - control_revenue_per_user。
+incremental_revenue 是每位用户收入差乘以处理组人数，是按观察到的差值估算，不能直接解释为净利润。
+bootstrap_mean_diff 默认 5,000 次、有放回抽样、random_state=42，取差值分布的 2.5% 与 97.5% 分位数。CSV 的 mean_diff 是 bootstrap 差值的平均数，允许与观察到的收入差略有不同。
+分组汇总表把 conversion_rate 和 visit_rate 乘了 100；提升表与细分表没有乘 100。这个差异必须显式告诉模型。
+实验 agent 原本不重新运行统计检验，LLM 的职责是解释已计算结果。提示词要求不虚构数值，但提示词不是强制的正确性保证。
+当前没有验证 CSV 是否由最新 notebook 运行生成，也没有重做随机化检查、原始数据校验或多重比较校正。
+
+五、用当前数据理解单位
+Mens E-Mail 的分组汇总 conversion_rate 约为 1.2531，表示 1.2531%。
+提升表对应的 treatment_conversion_rate 约为 0.012531，表示同一个 1.2531%。
+相对 No E-Mail，absolute_conversion_lift 约为 0.006805，即提升 0.6805 个百分点。
+relative_conversion_lift 约为 1.1884，即相对提升 118.84%，不是提升 1.1884%。
+revenue_per_user_lift 约为 0.769827，是每位用户的收入差，不是百分数。
+对应收入差区间约为 [0.479081, 1.049206]，是收入差的区间，不是转化率区间。
+这些来自读取到的 CSV，不是本次重新计算检验得到的结果；也不能据此断言 Mens 与 Womens 的直接比较显著。
+
+六、API Key 与异常处理
+llm_client.get_api_key 优先使用侧栏传入的 key，其次读取 Streamlit Secrets，再读取环境变量。load_dotenv() 支持从 .env 加载环境变量。
+原实现没有 key 时抛出 ValueError；Secrets 查询出错会被捕获并继续尝试环境变量。
+真实 API 请求、模型可用性、额度、网络和鉴权都未在本次验证；不需要用户提供 key 来运行新增测试。
+原实验 agent 不校验 CSV 核心列、数值范围、单位或区间顺序；缺文件也会把 File not found 发给模型。
+本次只在实验页面捕获新增的 ExperimentDataError 并显示 st.error，然后 st.stop 停止本轮页面执行。真实 API 异常仍向上传播，不会伪装成成功答案。其他模块的异常处理不在本次范围内。
+
+七、第一项改进：实验输入校验与可解释上下文
+目标：让不完整或明显矛盾的核心实验数据在请求 LLM 前被阻止，并明确数值单位。
+修改的已有文件：ai_copilot/src/experiment_agent.py、ai_copilot/app.py。
+新增文件：ai_copilot/tests/test_experiment_agent.py、ai_copilot/tests/test_experiment_ui.py，以及本记录。
+
+新增 ExperimentDataError：区分数据错误和 API 错误，页面可只处理它知道如何解释的问题。
+TABLE_SPECS：定义每张表的必需标识列和核心数值列。不要求额外的导出列消失，也不宣称验证了所有额外字段。
+safe_read_csv：把缺文件、读取失败、编码错误、空文件、CSV 解析错误转成清晰的数据错误。
+validate_experiment_table：检查非空表、必需列、非空标签、重复键、有限数值、整数人数、购买人数不超过总人数、合法转化率及其与人数的对应关系、p 值范围、收入/转化绝对差的一致性、CI 下界不大于上界。
+np.isclose 使用 rtol=1e-5、atol=1e-8：允许浮点导出时的微小误差。rtol 是相对误差容忍度，atol 是接近零时的绝对误差容忍度；不是统计显著性阈值。
+跨表校验：总体 lift 表和收入 CI 表的 comparison 集合必须一致，避免把不同实验的区间混在一起。
+dataframe_preview：用 to_csv(index=False, float_format='%.10g') 序列化。index=False 不输出 DataFrame 行号；%.10g 保留最多 10 位有效数字，使很小的 p 值仍用科学计数法展示。使用 CSV 文本不再需要 tabulate。
+上下文新增：百分数、比例、百分点、相对提升、收入差的解释；上游 notebook bootstrap 参数及其来源限制；未校正 p 值的提醒；每张表展示行数/总行数；细分表按高收入提升选取造成的偏向。
+不修改原始 CSV，不重新计算 p 值，不把校验成功宣传成模型回答一定正确。
+
+八、离线测试如何工作
+使用 Python 自带 unittest，不增加 pytest 依赖。
+单元测试 setUp 把真实四份 CSV 复制到临时目录，然后只修改临时副本；不会污染项目原始数据。
+patch.object(agent, 'BASE_DIR', ...) 让 agent 读取临时目录。
+patch.object(agent, 'call_llm', ...) 用可检查的模拟函数替换真实请求；assert_not_called 验证坏数据确实没有进入 LLM 调用。
+覆盖正常数据、单位提示、小 p 值精度、无 tabulate 路径、缺文件、空文件、空表、坏 CSV、缺列、非数值/NaN/无穷值/越界 p 值、单位混用、非法人数、计算关系不一致、反向区间、跨表比较不一致、空标签、重复键、截断说明、空问题和 API 错误传播。
+页面测试用 Streamlit AppTest 加载真实 app.py，验证数据错误显示及正常回答显示；LLM 调用仍为模拟。
+第一次页面测试冷启动超过 45 秒，发生超时。app.py 会同时导入 RAG 模块及其 sentence-transformers 依赖；第二个页面测试在同一进程内通过。将测试等待上限调整为 120 秒后重新验证。未据此修改应用加载逻辑或声称已改善启动速度。
+
+重跑命令（在项目根目录的 Git Bash，使用现有虚拟环境解释器）：
+.venv_local/Scripts/python.exe -m unittest discover -s ai_copilot/tests -v
+
+九、验证边界与适合的下一步
+校验覆盖核心字段及部分一致性关系，尚未验证所有导出列、所有跨表值的一致性、原始数据来源、CSV 新旧版本及完整统计方法。
+提示词单位说明和数据校验不能约束模型一定遵守规则；还需要输出事实核对和固定问题评测。
+其他模块仍可能存在 to_markdown 对 tabulate 的依赖，本次只修复实验分析路径。
+建议下一个小任务：先阅读并理解新增 validate_experiment_table，再加入由 Python 直接生成的统计证据摘要（百分比、百分点、CI 是否跨零）及边界测试，进一步缩小 LLM 自行判断数字的空间。
+可记录的当前成果：为实验分析 LLM 输入建立核心数据校验，处理混合指标单位，修复可选依赖导致的真实分析路径问题，并使用真实导出数据与模拟 API 构建可重复的离线回归测试。不能写成“已验证真实 LLM API”或“已提升统计显著性”。
+
+最终验证记录
+在现有 Python 3.11.3 虚拟环境执行 unittest discover：Ran 22 tests in 11.523s，OK，进程退出码 0。
+其中 20 个数据/调用测试，2 个 AppTest 页面分支测试；无真实 LLM 请求。
+app.py、experiment_agent.py 及两个测试文件通过语法解析；最终两个测试文件也被 unittest 成功导入和执行。
+直接读取当前四份真实导出数据构建上下文成功，长度 7057 字符；表格展示行数依次为 3/3、3/3、3/3、20/30。
+未执行分支切换、提交、git add、Git 清理或虚拟环境清理。Git 状态查询因目录所有权检查失败，未修改全局 safe.directory。
