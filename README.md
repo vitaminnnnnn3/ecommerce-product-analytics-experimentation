@@ -1,9 +1,8 @@
 # E-Commerce Product Analytics, Experimentation & AI Copilot Platform
 
-[View Tableau Dashboard](https://public.tableau.com/views/GA-E-commerce/CustomerSegments?:language=en-US&:sid=&:redirect=auth&:display_count=n&:origin=viz_share_link)
+[View Original Tableau Dashboard](https://public.tableau.com/views/GA-E-commerce/CustomerSegments?:language=en-US&:sid=&:redirect=auth&:display_count=n&:origin=viz_share_link)
 
-[View AI Analytics Copilot](https://ecommerce-analytics-copilot.streamlit.app/)
-
+[View Hosted AI Analytics Copilot Demo](https://ecommerce-analytics-copilot.streamlit.app/)
 
 [Read Full Project Case Study](reports/project_case_study.md)
 
@@ -25,6 +24,23 @@ The project combines:
 - Business recommendations for product and marketing teams
 
 The core dataset is the Google Analytics 4 BigQuery E-Commerce Demo Dataset. For the experimentation module, the project uses the MineThatData Email Campaign dataset to evaluate conversion lift, revenue lift, confidence intervals, and segment-level treatment effects.
+
+## Project Background & Contributions
+
+This project is based on the open-source project
+[E-Commerce Product Analytics, Experimentation & AI Copilot](https://github.com/pranavsp108/ecommerce-product-analytics-experimentation)
+by pranavsp108.
+
+This repository contains further development and technical improvements, including:
+
+- Extended AI Analytics Copilot capabilities for natural-language analytics.
+- Traffic source performance analysis with aggregation, ranking, and data validation.
+- Reusable Bootstrap confidence interval utilities for revenue lift estimation.
+- Holm multiple-testing adjustment for segment-level experiment analysis.
+- Improved metric intent classification and exception handling.
+- Expanded offline automated tests for analytics agents and Streamlit workflows.
+
+The linked Tableau dashboard and hosted Streamlit demo are inherited from the upstream project. The modified source code, additional analysis, and automated tests are maintained in this repository.
 
 ---
 
